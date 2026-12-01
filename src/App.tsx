@@ -122,10 +122,10 @@ const App = () => {
                   <Route path="/faq" element={<FAQ />} />
                   <Route path="/contact" element={<ContactUs />} />
                   <Route path="/checkout" element={<RequireTermsAcceptance><Checkout /></RequireTermsAcceptance>} />
-                  <Route path="/checkout/success" element={<CheckoutSuccess />} />
+                  <Route path="/checkout/success" element={<RequireTermsAcceptance><CheckoutSuccess /></RequireTermsAcceptance>} />
                   <Route path="/checkout/error" element={<CheckoutError />} />
                   <Route path="/checkout/cancel" element={<CheckoutError />} />
-                  <Route path="/quote/success" element={<QuoteSuccess />} />
+                  <Route path="/quote/success" element={<RequireTermsAcceptance><QuoteSuccess /></RequireTermsAcceptance>} />
 
                   {/* Niche landing pages (SEO + targeted conversion) */}
                   <Route path="/hoa" element={<HOA />} />

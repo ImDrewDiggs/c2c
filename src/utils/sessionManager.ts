@@ -136,19 +136,8 @@ export class SessionManager {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      await supabase
-        .from('enhanced_security_logs')
-        .insert({
-          user_id: session.user.id,
-          action_type: eventType,
-          resource_type: 'session',
-          risk_level: riskLevel,
-          metadata: {
-            session_id: this.currentSession?.sessionId,
-            user_agent: this.currentSession?.userAgent,
-            timestamp: new Date().toISOString()
-          }
-        });
+      const { error } = await supabase.rpc('record_client_security_event', { p_action: eventType });
+      if (error) console.warn('Security event not recorded', riskLevel);
     } catch (error) {
       console.error('Failed to log security event:', error);
     }

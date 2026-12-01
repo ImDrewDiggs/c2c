@@ -23,13 +23,13 @@ export function RequireTermsAcceptance({ children }: RequireTermsAcceptanceProps
 
   // First check: user must be authenticated to see pricing
   if (!user) {
-    const returnTo = encodeURIComponent(location.pathname);
+    const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
     return <Navigate to={`/customer/register?redirect=${returnTo}`} replace />;
   }
 
   // Second check: authenticated user must accept NDA
   if (!hasAccepted) {
-    const returnTo = encodeURIComponent(location.pathname);
+    const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
     return <Navigate to={`/terms?redirect=${returnTo}`} replace />;
   }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { CheckCircle2, Loader2, Mail } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,7 +17,6 @@ type ProvisionResult = {
   cans?: number;
   recycle?: boolean;
   monthly_price?: number;
-  magic_link?: string | null;
 };
 
 export default function QuoteSuccess() {
@@ -73,11 +72,11 @@ export default function QuoteSuccess() {
             <CardContent className="p-8 space-y-5 text-center">
               <CheckCircle2 className="w-14 h-14 text-primary mx-auto" />
               <div>
-                <h1 className="text-2xl font-bold">You're all set!</h1>
+                <h1 className="text-2xl font-bold">{result?.provisioned ? "You're all set!" : "Payment processing"}</h1>
                 <p className="text-muted-foreground mt-1">
                   {result?.provisioned
                     ? `Your ${result.tier} plan is active for ${result.service_address}.`
-                    : "Payment received. Your service will be activated shortly."}
+                    : "We're confirming your payment. Your service will activate once it clears."}
                 </p>
               </div>
               {result?.provisioned && (
@@ -87,11 +86,11 @@ export default function QuoteSuccess() {
                   <div className="flex justify-between"><span className="text-muted-foreground">Monthly</span><span>${result.monthly_price?.toFixed(2)}</span></div>
                 </div>
               )}
-              <div className="flex items-center gap-2 justify-center text-sm text-muted-foreground">
-                <Mail className="w-4 h-4" /> We've emailed a sign-in link to {result?.email || "your inbox"}.
-              </div>
+              <p className="text-sm text-muted-foreground">
+                Your service is linked to the account you used at checkout.
+              </p>
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <Button className="flex-1" onClick={() => navigate("/customer/login")}>Sign in to dashboard</Button>
+                <Button className="flex-1" onClick={() => navigate("/customer/dashboard")}>Go to dashboard</Button>
                 <Button variant="outline" className="flex-1" onClick={() => navigate("/")}>Back to home</Button>
               </div>
             </CardContent>

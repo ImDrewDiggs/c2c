@@ -111,27 +111,7 @@ export function TimeAdjustmentModal({ isOpen, onClose, session, onSessionUpdated
 
       if (error) throw error;
 
-      // Log the adjustment for audit purposes (RLS requires user_id = caller)
-      const { data: { user: adminUser } } = await supabase.auth.getUser();
-      await supabase.from('enhanced_security_logs').insert({
-        user_id: adminUser?.id,
-        action_type: 'work_session_adjustment',
-        resource_type: 'work_sessions',
-        resource_id: session.id,
-        old_values: {
-          clock_in_time: session.clock_in_time,
-          clock_out_time: session.clock_out_time,
-          total_hours: session.total_hours,
-          status: session.status
-        },
-        new_values: updateData,
-        risk_level: 'medium',
-        metadata: {
-          employee_id: session.employee_id,
-          adjustment_reason: formData.adjustmentReason,
-          admin_action: true
-        }
-      });
+      // The database records this adjustment in the security log automatically.
 
       toast({
         title: "Time Adjusted",

@@ -163,23 +163,9 @@ export class SecurityAuditLogger {
     metadata?: Record<string, any>;
   }): Promise<void> {
     try {
-      const user = await supabase.auth.getUser();
-      
-      await supabase.from('enhanced_security_logs').insert({
-        user_id: user.data.user?.id,
-        action_type: event.actionType,
-        resource_type: event.resourceType,
-        resource_id: event.resourceId,
-        old_values: event.oldValues,
-        new_values: event.newValues,
-        risk_level: event.riskLevel || 'low',
-        metadata: {
-          ...event.metadata,
-          user_agent: navigator.userAgent,
-          timestamp: new Date().toISOString(),
-          url: window.location.href
-        }
-      });
+      // Server derives identity; client events are stored as untrusted telemetry.
+      const { error } = await supabase.rpc('record_client_security_event', { p_action: event.actionType });
+      if (error) console.warn('Security event not recorded');
     } catch (error) {
       console.error('Failed to log security event:', error);
     }

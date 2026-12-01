@@ -45,6 +45,7 @@ import {
   type ReportIssue,
 } from "@/hooks/admin/useServiceIntegrityReports";
 import { format } from "date-fns";
+import { toCsv } from "@/lib/csv";
 
 function getScoreBadge(score: number) {
   if (score >= 90)
@@ -229,14 +230,11 @@ export default function ServiceIntegrityReports() {
 
   function exportCsv() {
     if (!filtered.length) return;
-    const header = "Address,Month,Scheduled,Completed,Late,Missed,Completion Rate,Score\n";
-    const rows = filtered
-      .map(
-        (r) =>
-          `"${r.houses?.address || ""}",${r.report_month},${r.total_scheduled_pickups},${r.completed_pickups},${r.late_pickups},${r.missed_pickups},${r.completion_rate}%,${r.overall_score}`
-      )
-      .join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv" });
+    const csv = toCsv([
+      ["Address", "Month", "Scheduled", "Completed", "Late", "Missed", "Completion Rate", "Score"],
+      ...filtered.map((r) => [r.houses?.address || "", r.report_month, r.total_scheduled_pickups, r.completed_pickups, r.late_pickups, r.missed_pickups, `${r.completion_rate}%`, r.overall_score]),
+    ]);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

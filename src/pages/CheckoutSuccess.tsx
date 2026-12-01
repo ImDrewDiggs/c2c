@@ -71,7 +71,7 @@ export default function CheckoutSuccess() {
   const email = paymentData?.customerEmail || orderData?.customerInfo?.email;
   const tier = paymentData?.metadata?.selectedTier || orderData?.checkoutData?.selectedTier;
   const subType = paymentData?.metadata?.subscriptionType || orderData?.checkoutData?.subscriptionType;
-  const paid = paymentData?.status === "paid" || !!orderData;
+  const paid = paymentData?.status === "paid";
 
   return (
     <div className="container mx-auto py-10 px-4 md:px-6">

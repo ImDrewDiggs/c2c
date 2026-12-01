@@ -37,6 +37,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toCsv } from "@/lib/csv";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { AddCustomerModal } from "../modals/AddCustomerModal";
@@ -528,12 +529,12 @@ export function ExpandableGroups() {
       });
 
       if (customers && customers.length > 0) {
-        const csvContent = [
-          "Name,Email,Phone,Role,Status",
-          ...customers.map(c => `${c.full_name},${c.email},${c.phone},${roleMap.get(c.id) || 'customer'},${c.status}`)
-        ].join("\n");
+        const csvContent = toCsv([
+          ["Name", "Email", "Phone", "Role", "Status"],
+          ...customers.map(c => [c.full_name, c.email, c.phone, roleMap.get(c.id) || "customer", c.status]),
+        ]);
 
-        const blob = new Blob([csvContent], { type: "text/csv" });
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
