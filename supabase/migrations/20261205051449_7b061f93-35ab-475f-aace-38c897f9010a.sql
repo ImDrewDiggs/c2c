@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS employee_locations_employee_id_unique ON public.employee_locations(employee_id);

@@ -1,89 +1,42 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import type { EmployeeLocation } from '@/types/map';
+import { isGpsFresh, validGpsLocation } from '@/lib/gps';
 
-import { useState, useEffect, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { EmployeeLocation } from "@/types/map";
-import { EmployeeLocationRow } from "@/lib/supabase-types";
-
-const OFFLINE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
-
-/**
- * Hook to fetch and subscribe to employee locations.
- *
- * - Reads live rows from employee_locations.
- * - Marks employees as offline if their last_seen_at is older than 5 minutes.
- * - Sets up a realtime subscription so the admin dashboard updates as locations arrive.
- */
 export function useEmployeeLocations() {
   const [employeeLocations, setEmployeeLocations] = useState<EmployeeLocation[]>([]);
-  const [activeEmployees, setActiveEmployees] = useState<number>(0);
-
-  const normalizeLocations = useCallback((locations: EmployeeLocationRow[]): EmployeeLocation[] => {
-    const now = Date.now();
-
-    return locations.map((loc) => {
-      const lastSeenMs = loc.last_seen_at ? new Date(loc.last_seen_at).getTime() : 0;
-      const isFresh = now - lastSeenMs < OFFLINE_THRESHOLD_MS;
-
-      return {
-        employee_id: loc.employee_id,
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        timestamp: loc.timestamp,
-        is_online: loc.is_online && isFresh,
-        last_seen_at: loc.last_seen_at,
-      };
-    });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(false);
+  const refresh = useCallback(async () => {
+    try {
+      const { data, error: fetchError } = await supabase.from('employee_locations')
+        .select('employee_id,latitude,longitude,timestamp,is_online,last_seen_at')
+        .order('last_seen_at', { ascending: false });
+      if (fetchError) throw fetchError;
+      if (!mounted.current) return;
+      const locations: EmployeeLocation[] = (data ?? []).map(row => ({ ...row, latitude: Number(row.latitude), longitude: Number(row.longitude) }));
+      setEmployeeLocations(locations.filter(validGpsLocation).map(row => ({ ...row, is_online: isGpsFresh(row) })));
+      setError(null);
+    } catch {
+      if (mounted.current) setError('Unable to load employee locations. Please try refreshing.');
+    } finally {
+      if (mounted.current) setLoading(false);
+    }
   }, []);
-
-  const fetchEmployeeLocations = useCallback(async () => {
-    try {
-      const { data: locations, error } = await supabase
-        .from('employee_locations')
-        .select('*') as { data: EmployeeLocationRow[] | null, error: any };
-
-      if (error) throw error;
-
-      const mappedLocations = normalizeLocations(locations || []);
-      setEmployeeLocations(mappedLocations);
-      setActiveEmployees(mappedLocations.filter(loc => loc.is_online).length);
-    } catch (error) {
-      console.error("Error fetching employee locations:", error);
-      setEmployeeLocations([]);
-      setActiveEmployees(0);
-    }
-  }, [normalizeLocations]);
-
   useEffect(() => {
-    fetchEmployeeLocations();
-
-    let channel;
-    try {
-      channel = supabase
-        .channel('employee-locations')
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'employee_locations'
-          },
-          async () => {
-            fetchEmployeeLocations();
-          }
-        )
-        .subscribe();
-    } catch (error) {
-      console.error("Error setting up real-time listener:", error);
-    }
-
+    mounted.current = true;
+    void refresh();
+    const channel = supabase.channel(`employee-locations-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'employee_locations' }, () => { void refresh(); })
+      .subscribe();
+    // Reconnect fallback and freshness updates, even when nobody moves.
+    const interval = setInterval(() => { void refresh(); }, 30000);
     return () => {
-      if (channel) {
-        supabase.removeChannel(channel).catch(err => {
-          console.error("Error removing channel:", err);
-        });
-      }
+      mounted.current = false;
+      clearInterval(interval);
+      void supabase.removeChannel(channel);
     };
-  }, [fetchEmployeeLocations]);
-
-  return { employeeLocations, activeEmployees };
+  }, [refresh]);
+  return { employeeLocations, activeEmployees: employeeLocations.filter(row => row.is_online).length, loading, error, refresh };
 }

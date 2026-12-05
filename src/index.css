@@ -85,3 +85,8 @@
     @apply underline-offset-4 hover:underline;
   }
 }
+
+.gps-online-marker { fill: hsl(var(--primary)); stroke: hsl(var(--primary)); fill-opacity: 0.85; }
+.gps-offline-marker { fill: hsl(var(--muted-foreground, var(--foreground)) / 0.5); stroke: hsl(var(--foreground)); fill-opacity: 0.6; }
+.gps-viewer-marker { fill: hsl(var(--info)); stroke: hsl(var(--info)); fill-opacity: 0.85; }
+.gps-service-marker { fill: hsl(var(--warning)); stroke: hsl(var(--warning)); fill-opacity: 0.8; }

@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
  */
 interface EmployeeTrackerProps {
   employeeLocations: EmployeeLocation[]; // Array of employee GPS positions
+  onRefresh?: () => Promise<void>;
   currentLocation: Location | null;      // Current user's location
 }
 
@@ -24,8 +25,8 @@ interface EmployeeTrackerProps {
  * Provides a UI for monitoring employee locations on a map,
  * filtering employees, and viewing their status.
  */
-export function EmployeeTracker({ employeeLocations = [], currentLocation = null }: EmployeeTrackerProps) {
-  console.log("Original EmployeeTracker component rendering with:", { employeeLocations });
+export function EmployeeTracker({ employeeLocations = [], currentLocation = null, onRefresh }: EmployeeTrackerProps) {
+
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
   
@@ -41,19 +42,14 @@ export function EmployeeTracker({ employeeLocations = [], currentLocation = null
 
   // State for tracking a specific employee
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeLocation | null>(null);
+  const trackedEmployee = selectedEmployee ? employeeLocations.find(row => row.employee_id === selectedEmployee.employee_id) ?? null : null;
 
   // Handle manual refresh of employee locations
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
+    if (!onRefresh) return;
     setRefreshing(true);
-    // In a real implementation, this would trigger a refresh of location data
-    // For this demo, we'll simulate a refresh with a timeout
-    setTimeout(() => {
-      setRefreshing(false);
-      toast({
-        title: "Locations Updated",
-        description: "Employee location data has been refreshed.",
-      });
-    }, 1500);
+    try { await onRefresh(); }
+    finally { setRefreshing(false); }
   };
 
   return (
@@ -67,7 +63,7 @@ export function EmployeeTracker({ employeeLocations = [], currentLocation = null
               variant="outline" 
               size="sm" 
               onClick={handleRefresh}
-              disabled={refreshing}
+              disabled={refreshing || !onRefresh}
             >
               <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? 'animate-spin' : ''}`} />
               Refresh
@@ -122,7 +118,7 @@ export function EmployeeTracker({ employeeLocations = [], currentLocation = null
               !selectedEmployee || loc.employee_id === selectedEmployee.employee_id
             )}
             currentLocation={currentLocation}
-            selectedEmployee={selectedEmployee}
+            selectedEmployee={trackedEmployee}
           />
         </CardContent>
       </Card>

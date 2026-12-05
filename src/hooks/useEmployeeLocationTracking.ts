@@ -47,8 +47,7 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
       return;
     }
 
-    lastUploadRef.current = now;
-    locationQueueRef.current = null;
+    locationQueueRef.current = location;
 
     try {
       const { error } = await supabase.functions.invoke("record-location", {
@@ -61,6 +60,8 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
       });
 
       if (error) throw error;
+      lastUploadRef.current = Date.now();
+      if (locationQueueRef.current === location) locationQueueRef.current = null;
       setLastError(null);
     } catch (error) {
       console.error("Location upload failed:", error);
@@ -78,21 +79,25 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
     }
 
     let permissionStatus: PermissionStatus | null = null;
+    let disposed = false;
+    const onPermissionChange = () => {
+      if (permissionStatus) setPermissionState(permissionStatus.state);
+    };
 
     navigator.permissions.query({ name: "geolocation" as PermissionName }).then((status) => {
+      if (disposed) return;
       permissionStatus = status;
       setPermissionState(status.state as PermissionState);
 
-      status.addEventListener("change", () => {
-        setPermissionState(status.state as PermissionState);
-      });
+      status.addEventListener("change", onPermissionChange);
     }).catch(() => {
       setPermissionState("prompt");
     });
 
     return () => {
+      disposed = true;
       if (permissionStatus) {
-        permissionStatus.removeEventListener("change", () => {});
+        permissionStatus.removeEventListener("change", onPermissionChange);
       }
     };
   }, []);
@@ -102,6 +107,7 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
    */
   useEffect(() => {
     if (!userId) return;
+    let disposed = false;
 
     const fetchActiveSession = async () => {
       const { data, error } = await supabase
@@ -118,11 +124,14 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
         return;
       }
 
+      if (disposed) return;
       activeSessionRef.current = data as WorkSession | null;
       setIsTracking(!!data);
     };
 
     fetchActiveSession();
+    // Clock-in/out must start/stop GPS even if the realtime connection drops.
+    const sessionPoll = setInterval(() => { void fetchActiveSession(); }, 15000);
 
     const channel = supabase
       .channel(`work-sessions-${userId}-${Math.random().toString(36).slice(2)}`)
@@ -141,6 +150,9 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
       .subscribe();
 
     return () => {
+      disposed = true;
+      clearInterval(sessionPoll);
+      activeSessionRef.current = null;
       supabase.removeChannel(channel).catch((err) => {
         console.error("Error removing work session channel:", err);
       });
@@ -164,27 +176,32 @@ export function useEmployeeLocationTracking(userId: string | undefined) {
       return;
     }
 
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      async (position) => {
+    const recordPosition = async (position: GeolocationPosition) => {
         const location: LocationCoordinates = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracy: position.coords.accuracy,
         };
         await uploadLocation(location);
-      },
-      (error) => {
+      };
+    const onGpsError = (error: GeolocationPositionError) => {
         console.error("Geolocation watch error:", error);
         setLastError("GPS signal unavailable. Location updates may be delayed.");
-      },
-      {
-        enableHighAccuracy: false,
+      };
+    const gpsOptions: PositionOptions = {
+        enableHighAccuracy: true,
         maximumAge: 30_000,
         timeout: 10_000,
-      },
-    );
+      };
+    watchIdRef.current = navigator.geolocation.watchPosition(recordPosition, onGpsError, gpsOptions);
+    // A stationary employee still needs a fresh heartbeat; watchPosition alone
+    // may not deliver callbacks when coordinates do not change.
+    const heartbeat = setInterval(() => {
+      navigator.geolocation.getCurrentPosition(recordPosition, onGpsError, gpsOptions);
+    }, 30000);
 
     return () => {
+      clearInterval(heartbeat);
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;

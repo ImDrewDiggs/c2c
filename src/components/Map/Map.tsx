@@ -1,64 +1,9 @@
-
-import React, { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { useEffect } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { House, Location, Assignment, EmployeeLocation } from '@/types/map';
-import { useAuth } from '@/contexts/AuthContext';
-
-// Fix Leaflet default marker icon issue
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-});
-
-// Custom marker icons
-const employeeIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-const activeEmployeeIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-const adminIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-const completedHouseIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-grey.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-const pendingHouseIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-yellow.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
+import type { House, Location, Assignment, EmployeeLocation } from '@/types/map';
+import { gpsMapCenter, validGpsLocation } from '@/lib/gps';
 
 interface MapProps {
   houses: House[];
@@ -67,132 +12,54 @@ interface MapProps {
   employeeLocations?: EmployeeLocation[];
 }
 
-// Auto-center map component
-function AutoCenter({ currentLocation }: { currentLocation: Location | null }) {
+function MapViewport({ points }: { points: Location[] }) {
   const map = useMap();
-  
+  const boundsKey = points.map(p => `${p.latitude},${p.longitude}`).join(';');
   useEffect(() => {
-    if (currentLocation) {
-      map.setView([currentLocation.latitude, currentLocation.longitude], 13);
+    const resize = () => map.invalidateSize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(map.getContainer());
+    resize();
+    return () => observer.disconnect();
+  }, [map]);
+  useEffect(() => {
+    const coordinates = boundsKey.split(';').filter(Boolean).map(pair => pair.split(',').map(Number));
+    if (coordinates.length) {
+      map.fitBounds(L.latLngBounds(coordinates.map(([lat, lng]) => L.latLng(lat, lng))), { padding: [30, 30], maxZoom: 15 });
     }
-  }, [currentLocation, map]);
-  
+  }, [map, boundsKey]);
   return null;
 }
 
-
 export default function Map({ houses, assignments, currentLocation, employeeLocations = [] }: MapProps) {
-  const { userData } = useAuth();
-  const mapRef = useRef<L.Map | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  if (!currentLocation) {
-    return <div>Loading map...</div>;
-  }
-
-  // Get assignment status for each house
-  const getHouseStatus = (houseId: string) => {
-    const assignment = assignments.find(a => a.house_id === houseId);
-    return assignment?.status || 'unassigned';
-  };
-
-  // Get assigned employee for each house
-  const getAssignedEmployee = (houseId: string) => {
-    const assignment = assignments.find(a => a.house_id === houseId);
-    return assignment?.employee_id || null;
-  };
-
+  const employees = employeeLocations.filter(validGpsLocation);
+  const validHouses = houses.filter(validGpsLocation);
+  const center = gpsMapCenter(employees, currentLocation);
+  // Employees determine the viewport; the viewer's permission is not required.
+  const points: Location[] = employees.length ? employees : validHouses.length ? validHouses : [center];
   return (
-    <div style={{ height: '100%', width: '100%' }}>
-      <MapContainer
-        center={[currentLocation.latitude, currentLocation.longitude]}
-        zoom={13}
-        style={{ height: '100%', width: '100%', borderRadius: '0.5rem' }}
-        ref={mapRef}
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        
-        {/* Current location marker */}
-        {currentLocation && (
-          <Marker 
-            position={[currentLocation.latitude, currentLocation.longitude]}
-            icon={userData?.role === 'admin' ? adminIcon : activeEmployeeIcon}
-          >
-            <Popup>
-              <div className="text-sm">
-                <p className="font-semibold">
-                  {userData?.role === 'admin' ? 'Admin Location' : 'Your Location'}
-                </p>
-                <p className="text-muted-foreground">
-                  Last updated: {new Date().toLocaleTimeString()}
-                </p>
-              </div>
-            </Popup>
-          </Marker>
-        )}
-
-        {/* Employee location markers */}
-        {employeeLocations && employeeLocations.map((employee) => (
-          <Marker
-            key={employee.employee_id}
-            position={[employee.latitude, employee.longitude]}
-            icon={employee.is_online ? activeEmployeeIcon : employeeIcon}
-          >
-            <Popup>
-              <div className="text-sm">
-                <p className="font-semibold">Employee ID: {employee.employee_id}</p>
-                <p className="text-xs text-muted-foreground">
-                  Status: {employee.is_online ? 'Active' : 'Inactive'}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Last seen: {new Date(employee.last_seen_at || '').toLocaleString()}
-                </p>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-
-        {/* House markers */}
-        {houses && houses.map((house) => {
-          const status = getHouseStatus(house.id);
-          const icon = status === 'completed' ? completedHouseIcon : 
-                       status === 'pending' ? pendingHouseIcon : L.icon({
-            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-orange.png',
-            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-            iconSize: [25, 41],
-            iconAnchor: [12, 41],
-            popupAnchor: [1, -34],
-            shadowSize: [41, 41]
-          });
-          
-          return (
-            <Marker
-              key={house.id}
-              position={[house.latitude, house.longitude]}
-              icon={icon}
-            >
-              <Popup>
-                <div className="text-sm">
-                  <p className="font-semibold">{house.address}</p>
-                  <p className="text-muted-foreground">
-                    Status: <span className="capitalize">{status}</span>
-                  </p>
-                  {getAssignedEmployee(house.id) && (
-                    <p className="text-muted-foreground">
-                      Assigned to: Employee {getAssignedEmployee(house.id)}
-                    </p>
-                  )}
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-
-        <AutoCenter currentLocation={currentLocation} />
-      </MapContainer>
-    </div>
+    <MapContainer center={[center.latitude, center.longitude]} zoom={13} className="h-full w-full rounded-lg z-0" aria-label="Live GPS map">
+      <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      {validGpsLocation(currentLocation) && (
+        <CircleMarker center={[currentLocation.latitude, currentLocation.longitude]} radius={8} className="gps-viewer-marker">
+          <Popup>Your location</Popup>
+        </CircleMarker>
+      )}
+      {employees.map(employee => (
+        <CircleMarker key={`${employee.employee_id}-${employee.is_online}`} center={[employee.latitude, employee.longitude]} radius={10} className={employee.is_online ? 'gps-online-marker' : 'gps-offline-marker'}>
+          <Popup>
+            <p>Employee: {employee.employee_id.slice(0, 8)}</p>
+            <p>{employee.is_online ? 'Live location' : 'Last known location'}</p>
+            <p>Last seen: {employee.last_seen_at ? new Date(employee.last_seen_at).toLocaleString() : 'Unavailable'}</p>
+          </Popup>
+        </CircleMarker>
+      ))}
+      {validHouses.map(house => (
+        <CircleMarker key={house.id} center={[house.latitude, house.longitude]} radius={7} className="gps-service-marker">
+          <Popup><p>{house.address}</p><p>Status: {assignments.find(a => a.house_id === house.id)?.status ?? 'Unassigned'}</p></Popup>
+        </CircleMarker>
+      ))}
+      <MapViewport points={points} />
+    </MapContainer>
   );
 }
