@@ -9,7 +9,8 @@
 
 ## Open
 - [ ] First ad campaign: agree goal, audience, market and budget before research, campaign choice or spending
-- [ ] Live GPS: repair recording, permission-independent maps, reliable refresh and stationary-device heartbeats; verify available checks
+- [x] Live GPS: repair recording, permission-independent maps, reliable refresh and stationary-device heartbeats; 31 tests and desktop/mobile fixture-map checks passed
+- [ ] Live employee GPS end-to-end check — blocked by unavailable sign-in for external Supabase; no stored employee pings yet
 - [x] Fix employee clock in/out (TimeTracker) — location capture no longer blocks, buttons show state
 
 ## Audit fixes (Nov 2026)
