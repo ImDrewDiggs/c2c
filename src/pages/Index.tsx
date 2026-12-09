@@ -11,8 +11,8 @@ const Index = () => {
   return (
     <div className="min-h-screen">
       <Seo
-        title="Trash Can Cleaning Service in Cincinnati | Can2Curb"
-        description="Professional trash can cleaning and garbage bin cleaning service for homes and businesses in Greater Cincinnati. Reliable, eco-friendly, hassle-free pickup and sanitizing."
+        title="Cincinnati Trash Can Cleaning & Concierge Services | Can2Curb"
+        description="Can2Curb offers trash can cleaning, garbage bin cleaning, and curbside trash concierge services for homes, HOAs, rentals, and businesses in Greater Cincinnati."
         path="/"
         jsonLd={[
           {
